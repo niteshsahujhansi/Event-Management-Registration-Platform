@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { EventForm } from "@/components/event-form";
+import { LandingBuilderStudio } from "@/components/landing/landing-builder-studio";
 import { ApiError } from "@/lib/api";
 import { fetchEventDetail, type EventDetail } from "@/lib/events";
 
@@ -169,6 +170,8 @@ export default function EventStudioPage() {
           initialEvent={event}
           onUpdated={(updated) => setEvent(updated)}
         />
+      ) : activeTab === "landing" ? (
+        <LandingBuilderStudio eventId={event.id} />
       ) : (
         <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <h2 className="text-lg font-semibold text-slate-900">
