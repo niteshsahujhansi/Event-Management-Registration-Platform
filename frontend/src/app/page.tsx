@@ -1,30 +1,30 @@
 import Link from "next/link";
-import { Calendar, Layers, ShieldCheck, Ticket } from "lucide-react";
+import { Calendar, ExternalLink, Layers, ShieldCheck, Ticket } from "lucide-react";
 import { HealthStatusCard } from "@/components/health-status-card";
 
 const CORE_CAPABILITIES = [
   {
     title: "No-Code Landing Page Builder",
     description:
-      "Design customizable event pages with reorderable sections, theme styling, and live preview.",
+      "Design customizable event pages with 2 templates, 7 section types, drag-and-drop ordering, and live preview.",
     icon: Layers,
   },
   {
     title: "Dynamic Registration Forms",
     description:
-      "Configure custom participant fields, options, and validation rules per event.",
+      "Configure custom participant fields, options, and client/server validation rules per event.",
     icon: Calendar,
   },
   {
-    title: "Ticket Tiers & Capacity",
+    title: "Ticket Tiers & QR Passes",
     description:
-      "Manage free ticket categories, seat caps, registration windows, and live availability.",
+      "Manage free ticket categories, seat caps, registration windows, and downloadable QR passes.",
     icon: Ticket,
   },
   {
     title: "Multi-Tenant Security",
     description:
-      "Server-enforced organization isolation across events, attendees, and CSV exports.",
+      "Server-enforced organization isolation across events, analytics, and formula-safe CSV exports.",
     icon: ShieldCheck,
   },
 ];
@@ -67,8 +67,8 @@ export default function HomePage() {
           </h1>
           <p className="max-w-2xl text-base leading-relaxed text-slate-600">
             End-to-end platform powered by Next.js, FastAPI, and SQLAlchemy for
-            organizations to create events, publish custom landing pages, and
-            manage attendee registrations.
+            organizations to create events, build custom landing pages, collect
+            registrations, and manage attendees from one dashboard.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
@@ -83,6 +83,13 @@ export default function HomePage() {
             >
               Open Dashboard
             </Link>
+            <Link
+              href="/event/techfest-2027"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
+            >
+              View Demo Event
+              <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            </Link>
           </div>
         </section>
 
@@ -93,7 +100,7 @@ export default function HomePage() {
             id="capabilities-heading"
             className="text-xl font-semibold text-slate-900"
           >
-            Platform Architecture Highlights
+            Platform Highlights
           </h2>
           <ul className="grid gap-4 sm:grid-cols-2">
             {CORE_CAPABILITIES.map(({ title, description, icon: Icon }) => (
@@ -117,9 +124,11 @@ export default function HomePage() {
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4 text-xs text-slate-500">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-4 text-xs text-slate-500">
           <span>EventFlow — Next.js + FastAPI + SQLAlchemy</span>
-          <span>Chunk 02: Organization Auth Ready</span>
+          <Link href="/admin/login" className="font-medium hover:text-slate-800">
+            Platform Admin Portal
+          </Link>
         </div>
       </footer>
     </div>

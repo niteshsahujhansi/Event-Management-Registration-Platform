@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
 from app.routers import (
+    admin,
     auth,
     dashboard,
     event_management,
@@ -50,3 +51,4 @@ app.include_router(form_fields.router)
 app.include_router(tickets.router)
 app.include_router(public_events.router)
 app.include_router(event_management.router)
+app.include_router(admin.router)
