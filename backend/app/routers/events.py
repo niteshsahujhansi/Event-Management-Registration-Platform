@@ -1,13 +1,14 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_org, get_owned_event
 from app.models.event import Event
 from app.models.organization import Organization
+from app.models.registration import Registration
 from app.schemas.event import EventCreate, EventDetailResponse, EventSummaryResponse, EventUpdate
 from app.services.event_defaults import generate_unique_slug, initialize_event_defaults
 from app.services.event_queries import get_event_metrics, to_event_detail, to_event_summary
@@ -124,3 +125,18 @@ def update_event(
     db.commit()
     db.refresh(event)
     return to_event_detail(event, db)
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_event(
+    event_id: UUID,
+    current_org: Organization = Depends(get_current_org),
+    db: Session = Depends(get_db),
+):
+    """Delete an owned event and all associated registrations, forms, and tickets."""
+    event = get_owned_event(event_id, current_org, db)
+    # Remove registrations before ticket categories so RESTRICT FK never blocks deletion on PostgreSQL
+    db.execute(delete(Registration).where(Registration.event_id == event.id))
+    db.delete(event)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

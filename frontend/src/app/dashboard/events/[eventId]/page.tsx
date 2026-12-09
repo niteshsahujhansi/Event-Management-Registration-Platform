@@ -16,6 +16,7 @@ import {
 import { EventForm } from "@/components/event-form";
 import { FormBuilder } from "@/components/forms/form-builder";
 import { LandingBuilderStudio } from "@/components/landing/landing-builder-studio";
+import { EventManagementPanel } from "@/components/management/event-management-panel";
 import { TicketsPublishPanel } from "@/components/tickets/tickets-publish-panel";
 import { ApiError } from "@/lib/api";
 import { fetchEventDetail, type EventDetail } from "@/lib/events";
@@ -42,7 +43,7 @@ export default function EventStudioPage() {
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<StudioTab>("details");
+  const [activeTab, setActiveTab] = useState<StudioTab>("overview");
 
   useEffect(() => {
     let cancelled = false;
@@ -166,7 +167,12 @@ export default function EventStudioPage() {
         })}
       </div>
 
-      {activeTab === "details" ? (
+      {activeTab === "overview" ? (
+        <EventManagementPanel
+          event={event}
+          onEventUpdated={(updated) => setEvent(updated)}
+        />
+      ) : activeTab === "details" ? (
         <EventForm
           mode="edit"
           initialEvent={event}
@@ -176,25 +182,11 @@ export default function EventStudioPage() {
         <LandingBuilderStudio eventId={event.id} />
       ) : activeTab === "form" ? (
         <FormBuilder eventId={event.id} />
-      ) : activeTab === "tickets" ? (
+      ) : (
         <TicketsPublishPanel
           eventId={event.id}
           onEventUpdated={(updated) => setEvent(updated)}
         />
-      ) : (
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <h2 className="text-lg font-semibold text-slate-900">
-            {STUDIO_TABS.find((t) => t.id === activeTab)?.label}
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-            This module is scheduled for{" "}
-            <span className="font-semibold text-indigo-600">
-              {STUDIO_TABS.find((t) => t.id === activeTab)?.chunkNote}
-            </span>
-            . Default starter configuration has already been initialized in the
-            database for this event.
-          </p>
-        </section>
       )}
     </div>
   );
