@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -7,7 +7,9 @@ from app.models.event import Event
 from app.models.form_field import FormField
 from app.models.landing_page import LandingPageConfig
 from app.models.organization import Organization
+from app.models.registration import Registration
 from app.models.ticket_category import TicketCategory
+from app.schemas.auth import UploadResponse
 from app.schemas.form_field import FormFieldResponse
 from app.schemas.landing_page import LandingPageConfigResponse
 from app.schemas.public_event import (
@@ -16,15 +18,22 @@ from app.schemas.public_event import (
     PublicOrganizationInfo,
     PublicTicketCategoryResponse,
 )
+from app.schemas.registration import (
+    AnswerSnapshotItem,
+    ConfirmationEventSummary,
+    PublicRegisterRequest,
+    RegistrationConfirmationResponse,
+)
 from app.services.availability import evaluate_event_availability
+from app.services.email import send_registration_confirmation_email
 from app.services.event_defaults import initialize_event_defaults
+from app.services.registration_service import register_participant
+from app.services.storage import save_public_attachment
 
 router = APIRouter(prefix="/api/public/events", tags=["public-events"])
 
 
-@router.get("/{slug}", response_model=PublicEventBundleResponse)
-def get_public_event_by_slug(slug: str, db: Session = Depends(get_db)):
-    """Public unauthenticated endpoint returning full landing page, form, and seat availability."""
+def _get_published_event_or_404(slug: str, db: Session) -> tuple[Event, Organization]:
     event = db.scalar(select(Event).where(Event.slug == slug.strip().lower()))
     if event is None:
         raise HTTPException(
@@ -43,6 +52,13 @@ def get_public_event_by_slug(slug: str, db: Session = Depends(get_db)):
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Event not found or unavailable.",
         )
+    return event, org
+
+
+@router.get("/{slug}", response_model=PublicEventBundleResponse)
+def get_public_event_by_slug(slug: str, db: Session = Depends(get_db)):
+    """Public unauthenticated endpoint returning full landing page, form, and seat availability."""
+    event, org = _get_published_event_or_404(slug, db)
 
     config = db.scalar(
         select(LandingPageConfig).where(LandingPageConfig.event_id == event.id)
@@ -123,3 +139,108 @@ def get_public_event_by_slug(slug: str, db: Session = Depends(get_db)):
         registration_message=availability.registration_message,
         total_remaining_seats=availability.total_remaining_seats,
     )
+
+
+@router.post(
+    "/{slug}/register",
+    response_model=RegistrationConfirmationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_public_registration(
+    slug: str,
+    payload: PublicRegisterRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Register a participant for a published event and dispatch confirmation email."""
+    confirmation, email_payload = register_participant(slug, payload, db)
+    background_tasks.add_task(send_registration_confirmation_email, email_payload)
+    return confirmation
+
+
+@router.get(
+    "/{slug}/registrations/{registration_code}",
+    response_model=RegistrationConfirmationResponse,
+)
+def get_public_registration_confirmation(
+    slug: str,
+    registration_code: str,
+    db: Session = Depends(get_db),
+):
+    """Fetch a confirmation record by event slug and registration code."""
+    event, _ = _get_published_event_or_404(slug, db)
+    reg = db.scalar(
+        select(Registration).where(
+            Registration.event_id == event.id,
+            Registration.registration_code == registration_code.strip().upper(),
+        )
+    )
+    if reg is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Registration confirmation not found.",
+        )
+
+    ticket = db.scalar(
+        select(TicketCategory).where(TicketCategory.id == reg.ticket_category_id)
+    )
+    return RegistrationConfirmationResponse(
+        id=reg.id,
+        registration_code=reg.registration_code,
+        ticket_category_id=reg.ticket_category_id,
+        ticket_category_name=ticket.name if ticket else "General",
+        participant_name=reg.participant_name,
+        participant_email=reg.participant_email,
+        participant_phone=reg.participant_phone,
+        answers=[AnswerSnapshotItem(**item) for item in (reg.answers or [])],
+        created_at=reg.created_at,
+        event=ConfirmationEventSummary(
+            id=event.id,
+            slug=event.slug,
+            name=event.name,
+            category=event.category,
+            event_date=event.event_date,
+            start_time=event.start_time,
+            end_time=event.end_time,
+            mode=event.mode,
+            venue=event.venue,
+            organizer_name=event.organizer_name,
+            contact_email=event.contact_email,
+            banner_url=event.banner_url,
+            logo_url=event.logo_url,
+        ),
+    )
+
+
+@router.post(
+    "/{slug}/upload",
+    response_model=UploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_public_form_attachment(
+    slug: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Upload a participant attachment if the published event has a file-upload field."""
+    event, _ = _get_published_event_or_404(slug, db)
+    if event.status != "PUBLISHED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This event is not accepting uploads.",
+        )
+
+    has_file_field = db.scalar(
+        select(FormField.id).where(
+            FormField.event_id == event.id,
+            FormField.field_type == "file",
+        )
+    )
+    if has_file_field is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This event does not accept file attachments.",
+        )
+
+    url = await save_public_attachment(file)
+    return UploadResponse(url=url)

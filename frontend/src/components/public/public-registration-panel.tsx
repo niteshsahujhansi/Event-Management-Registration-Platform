@@ -1,16 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, Lock, Ticket } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertCircle, Lock, Ticket } from "lucide-react";
 import { DynamicRegistrationForm } from "@/components/forms/dynamic-registration-form";
-import type { PublicEventBundle } from "@/lib/public-events";
+import { ApiError } from "@/lib/api";
+import type { FormValues } from "@/lib/form-fields";
+import {
+  submitPublicRegistration,
+  uploadPublicAttachment,
+  type PublicEventBundle,
+} from "@/lib/public-events";
 
 export function PublicRegistrationPanel({
   bundle,
 }: {
   bundle: PublicEventBundle;
 }) {
+  const router = useRouter();
   const {
+    event,
     ticket_categories,
     form_fields,
     registration_open,
@@ -21,9 +30,52 @@ export function PublicRegistrationPanel({
 
   const firstAvailable = ticket_categories.find((c) => !c.is_sold_out)?.id ?? "";
   const [selectedTicketId, setSelectedTicketId] = useState<string>(firstAvailable);
-  const [chunk07Notice, setChunk07Notice] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [serverFieldErrors, setServerFieldErrors] = useState<
+    Record<string, string>
+  >({});
 
   const primaryColor = config.theme.primaryColor || "#4f46e5";
+
+  const handleRegister = async (answers: FormValues) => {
+    if (!selectedTicketId) {
+      setSubmitError("Please select an available ticket category.");
+      return;
+    }
+
+    setSubmitError(null);
+    setServerFieldErrors({});
+    setSubmitting(true);
+
+    try {
+      const confirmation = await submitPublicRegistration(event.slug, {
+        ticket_category_id: selectedTicketId,
+        answers,
+      });
+      router.push(
+        `/event/${encodeURIComponent(event.slug)}/confirmation/${encodeURIComponent(
+          confirmation.registration_code
+        )}`
+      );
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const detail = err.detail as
+          | { detail?: string | { message?: string; field_errors?: Record<string, string> } }
+          | undefined;
+        const inner = detail?.detail;
+        if (typeof inner === "object" && inner !== null) {
+          setSubmitError(inner.message ?? err.message);
+          setServerFieldErrors(inner.field_errors ?? {});
+        } else {
+          setSubmitError(typeof inner === "string" ? inner : err.message);
+        }
+      } else {
+        setSubmitError("Unable to complete registration. Please try again.");
+      }
+      setSubmitting(false);
+    }
+  };
 
   return (
     <aside
@@ -122,17 +174,12 @@ export function PublicRegistrationPanel({
             </div>
           </fieldset>
 
-          {chunk07Notice && (
+          {submitError && (
             <div
-              role="status"
-              aria-live="polite"
-              className="flex items-start gap-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3.5 text-xs font-medium text-indigo-900"
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
             >
-              <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Form validation passed! Live registration submission,
-                confirmation page, and confirmation email are wired in Chunk 08.
-              </span>
+              {submitError}
             </div>
           )}
 
@@ -151,9 +198,10 @@ export function PublicRegistrationPanel({
                 mode="live"
                 primaryColor={primaryColor}
                 submitLabel="Complete Free Registration"
-                onSubmit={() => {
-                  setChunk07Notice(true);
-                }}
+                submitting={submitting}
+                serverErrors={serverFieldErrors}
+                onUploadFile={(file) => uploadPublicAttachment(event.slug, file)}
+                onSubmit={handleRegister}
               />
             </div>
           )}

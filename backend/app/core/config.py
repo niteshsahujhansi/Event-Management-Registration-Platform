@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 10080
     cors_origins: str = "http://localhost:3000"
     upload_dir: str = "uploads"
+    frontend_url: str = "http://localhost:3000"
+
+    email_provider: str = "console"  # console | smtp | resend
+    email_from: str = "EventFlow <noreply@eventflow.local>"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    resend_api_key: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

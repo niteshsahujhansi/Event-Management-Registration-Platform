@@ -15,6 +15,7 @@ interface DynamicRegistrationFormProps {
   primaryColor?: string;
   submitting?: boolean;
   serverErrors?: Record<string, string>;
+  onUploadFile?: (file: File) => Promise<string>;
   onSubmit?: (values: FormValues) => Promise<void> | void;
 }
 
@@ -25,13 +26,16 @@ export function DynamicRegistrationForm({
   primaryColor = "#4f46e5",
   submitting = false,
   serverErrors,
+  onUploadFile,
   onSubmit,
 }: DynamicRegistrationFormProps) {
   const [values, setValues] = useState<FormValues>({});
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
+  const [uploadingKeys, setUploadingKeys] = useState<Record<string, boolean>>({});
   const [previewSuccess, setPreviewSuccess] = useState(false);
 
   const mergedErrors = { ...clientErrors, ...serverErrors };
+  const anyUploading = Object.values(uploadingKeys).some(Boolean);
 
   const setFieldValue = (key: string, val: string | string[]) => {
     setPreviewSuccess(false);
@@ -45,12 +49,43 @@ export function DynamicRegistrationForm({
     }
   };
 
-  const toggleCheckboxOption = (key: string, option: string, checked: boolean) => {
+  const toggleCheckboxOption = (
+    key: string,
+    option: string,
+    checked: boolean
+  ) => {
     const current = Array.isArray(values[key]) ? (values[key] as string[]) : [];
     const next = checked
       ? [...current, option]
       : current.filter((item) => item !== option);
     setFieldValue(key, next);
+  };
+
+  const handleFileChange = async (key: string, file: File | undefined) => {
+    if (!file) {
+      setFieldValue(key, "");
+      return;
+    }
+
+    if (mode === "preview" || !onUploadFile) {
+      setFieldValue(key, `/uploads/attachments/${file.name}`);
+      return;
+    }
+
+    setUploadingKeys((prev) => ({ ...prev, [key]: true }));
+    try {
+      const url = await onUploadFile(file);
+      setFieldValue(key, url);
+    } catch (err) {
+      setClientErrors((prev) => ({
+        ...prev,
+        [key]:
+          err instanceof Error ? err.message : "Failed to upload attachment.",
+      }));
+      setFieldValue(key, "");
+    } finally {
+      setUploadingKeys((prev) => ({ ...prev, [key]: false }));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -106,15 +141,18 @@ export function DynamicRegistrationForm({
         const rules = field.validation_rules;
 
         const hintParts: string[] = [];
-        if (rules?.minLength != null) hintParts.push(`Min ${rules.minLength} chars`);
-        if (rules?.maxLength != null) hintParts.push(`Max ${rules.maxLength} chars`);
+        if (rules?.minLength != null)
+          hintParts.push(`Min ${rules.minLength} chars`);
+        if (rules?.maxLength != null)
+          hintParts.push(`Max ${rules.maxLength} chars`);
         if (rules?.min != null) hintParts.push(`Min ${rules.min}`);
         if (rules?.max != null) hintParts.push(`Max ${rules.max}`);
         const hintText = hintParts.join(" · ");
 
-        const describedBy = [hintText ? hintId : "", errorText ? errId : ""]
-          .filter(Boolean)
-          .join(" ") || undefined;
+        const describedBy =
+          [hintText ? hintId : "", errorText ? errId : ""]
+            .filter(Boolean)
+            .join(" ") || undefined;
 
         if (field.field_type === "radio") {
           const selected =
@@ -276,22 +314,30 @@ export function DynamicRegistrationForm({
                 ))}
               </select>
             ) : field.field_type === "file" ? (
-              <input
-                id={inputId}
-                name={field.field_key}
-                type="file"
-                required={field.required}
-                aria-invalid={Boolean(errorText)}
-                aria-describedby={describedBy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  setFieldValue(
-                    field.field_key,
-                    file ? `/uploads/events/${file.name}` : ""
-                  );
-                }}
-                className="block w-full text-sm text-slate-600 file:mr-3 file:min-h-10 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700"
-              />
+              <div className="space-y-1">
+                <input
+                  id={inputId}
+                  name={field.field_key}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,application/pdf"
+                  required={field.required}
+                  disabled={Boolean(uploadingKeys[field.field_key])}
+                  aria-invalid={Boolean(errorText)}
+                  aria-describedby={describedBy}
+                  onChange={(e) =>
+                    void handleFileChange(field.field_key, e.target.files?.[0])
+                  }
+                  className="block w-full text-sm text-slate-600 file:mr-3 file:min-h-10 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700"
+                />
+                {uploadingKeys[field.field_key] && (
+                  <p className="text-xs text-indigo-600">Uploading file...</p>
+                )}
+                {!uploadingKeys[field.field_key] && values[field.field_key] && (
+                  <p className="text-xs font-medium text-emerald-700">
+                    File attached
+                  </p>
+                )}
+              </div>
             ) : (
               <input
                 id={inputId}
@@ -341,14 +387,18 @@ export function DynamicRegistrationForm({
 
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || anyUploading}
         className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
         style={{ backgroundColor: primaryColor }}
       >
         {submitting && (
           <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
         )}
-        {mode === "preview" ? "Test Form Validation" : submitLabel}
+        {mode === "preview"
+          ? "Test Form Validation"
+          : submitting
+            ? "Submitting..."
+            : submitLabel}
       </button>
     </form>
   );
