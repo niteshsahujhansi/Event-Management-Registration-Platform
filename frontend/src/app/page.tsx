@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Calendar, Layers, ShieldCheck, Ticket } from "lucide-react";
 import { HealthStatusCard } from "@/components/health-status-card";
 
@@ -32,7 +33,7 @@ export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
               EF
@@ -41,14 +42,26 @@ export default function HomePage() {
               EventFlow
             </span>
           </div>
-          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
-            Chunk 01: Foundation
-          </span>
+
+          <nav aria-label="Primary" className="flex items-center gap-3">
+            <Link
+              href="/login"
+              className="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Log in
+            </Link>
+            <Link
+              href="/signup"
+              className="inline-flex min-h-10 items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Get started
+            </Link>
+          </nav>
         </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-6 py-12">
-        <section className="space-y-4">
+        <section className="space-y-5">
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
             Event Management &amp; Registration Platform
           </h1>
@@ -57,6 +70,20 @@ export default function HomePage() {
             organizations to create events, publish custom landing pages, and
             manage attendee registrations.
           </p>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/signup"
+              className="inline-flex min-h-11 items-center rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Register Organization
+            </Link>
+            <Link
+              href="/dashboard"
+              className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Open Dashboard
+            </Link>
+          </div>
         </section>
 
         <HealthStatusCard />
@@ -92,7 +119,7 @@ export default function HomePage() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4 text-xs text-slate-500">
           <span>EventFlow — Next.js + FastAPI + SQLAlchemy</span>
-          <span>Chunk 01 Verified Baseline</span>
+          <span>Chunk 02: Organization Auth Ready</span>
         </div>
       </footer>
     </div>

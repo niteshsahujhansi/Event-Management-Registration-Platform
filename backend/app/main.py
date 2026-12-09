@@ -1,10 +1,16 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
-from app.routers import health
+from app.routers import auth, health, uploads
 
 settings = get_settings()
+
+upload_root = Path(settings.upload_dir)
+upload_root.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
     title=settings.app_name,
@@ -21,4 +27,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.mount("/uploads", StaticFiles(directory=str(upload_root)), name="uploads")
+
 app.include_router(health.router)
+app.include_router(auth.router)
+app.include_router(uploads.router)
