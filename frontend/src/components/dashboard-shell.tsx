@@ -2,15 +2,20 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarDays, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { CalendarPlus, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { useOrgAuth } from "@/components/auth-guard";
 import { resolveMediaUrl } from "@/lib/auth";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const { organization, logout } = useOrgAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const logoSrc = resolveMediaUrl(organization.logo_url);
+
+  const isDashboardHome = pathname === "/dashboard";
+  const isCreateEvent = pathname === "/dashboard/events/new";
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -39,21 +44,28 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 <li>
                   <Link
                     href="/dashboard"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700"
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      isDashboardHome
+                        ? "bg-indigo-50 text-indigo-700"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
                   >
                     <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
                     Dashboard
                   </Link>
                 </li>
                 <li>
-                  <span
-                    aria-disabled="true"
-                    className="inline-flex min-h-10 cursor-not-allowed items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-400"
-                    title="Available in Chunk 03"
+                  <Link
+                    href="/dashboard/events/new"
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      isCreateEvent
+                        ? "bg-indigo-50 text-indigo-700"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
                   >
-                    <CalendarDays aria-hidden="true" className="h-4 w-4" />
+                    <CalendarPlus aria-hidden="true" className="h-4 w-4" />
                     Create Event
-                  </span>
+                  </Link>
                 </li>
               </ul>
             </nav>
@@ -143,10 +155,26 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Link
                 href="/dashboard"
                 onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700"
+                className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+                  isDashboardHome
+                    ? "bg-indigo-50 text-indigo-700"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
               >
                 <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
                 Dashboard
+              </Link>
+              <Link
+                href="/dashboard/events/new"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+                  isCreateEvent
+                    ? "bg-indigo-50 text-indigo-700"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <CalendarPlus aria-hidden="true" className="h-4 w-4" />
+                Create Event
               </Link>
               <button
                 type="button"
