@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
-from app.routers import auth, dashboard, events, health, landing_pages, uploads
+from app.routers import auth, dashboard, events, form_fields, health, landing_pages, uploads
 
 settings = get_settings()
 
@@ -35,3 +35,4 @@ app.include_router(uploads.router)
 app.include_router(dashboard.router)
 app.include_router(events.router)
 app.include_router(landing_pages.router)
+app.include_router(form_fields.router)
