@@ -248,3 +248,55 @@ async def test_landing_page_cross_org_isolation(isolated_db):
                 },
             )
         ).status_code == 404
+
+
+@pytest.mark.anyio
+async def test_reorder_remove_and_readd_sections_persistence(isolated_db):
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        event_id = await _create_org_and_event(client, "reorder@example.com")
+        initial = (
+            await client.get(f"/api/org/events/{event_id}/landing-page")
+        ).json()["config"]
+
+        # Remove middle section, reverse remaining, and add a new FAQs section
+        remaining = [initial["sections"][2], initial["sections"][0]]
+        remaining.append(
+            {
+                "id": "sec-faq-new",
+                "type": "faqs",
+                "title": "FAQs",
+                "enabled": True,
+                "data": {
+                    "items": [
+                        {
+                            "id": "faq-1",
+                            "question": "Can I bring a friend?",
+                            "answer": "Yes, have them register separately.",
+                        }
+                    ]
+                },
+            }
+        )
+
+        put_res = await client.put(
+            f"/api/org/events/{event_id}/landing-page",
+            json={
+                "template_id": initial["template_id"],
+                "theme": initial["theme"],
+                "hero": initial["hero"],
+                "sections": remaining,
+            },
+        )
+        assert put_res.status_code == 200
+        saved_types = [s["type"] for s in put_res.json()["config"]["sections"]]
+        assert saved_types == ["contact", "about", "faqs"]
+
+        refetched = (
+            await client.get(f"/api/org/events/{event_id}/landing-page")
+        ).json()["config"]
+        assert [s["type"] for s in refetched["sections"]] == [
+            "contact",
+            "about",
+            "faqs",
+        ]

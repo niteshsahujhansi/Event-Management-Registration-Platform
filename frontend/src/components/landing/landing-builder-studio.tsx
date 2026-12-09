@@ -1,11 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   Eye,
+  GripVertical,
   ImagePlus,
   Loader2,
   Monitor,
@@ -19,14 +41,20 @@ import {
   X,
 } from "lucide-react";
 import { EventLandingRenderer } from "@/components/landing/event-landing-renderer";
+import { SectionEditorBody } from "@/components/landing/section-editors";
 import { ApiError } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/auth";
 import { uploadImage, type EventDetail } from "@/lib/events";
 import {
+  SECTION_CATALOG,
+  createDefaultSection,
   fetchLandingPageBundle,
   saveLandingPageConfig,
+  validateSectionsBeforeSave,
   type FontFamily,
   type LandingPageConfig,
+  type LandingSection,
+  type SectionType,
   type TemplateId,
 } from "@/lib/landing-page";
 
@@ -72,19 +100,160 @@ const VIEWPORT_WIDTHS: Record<ViewportSize, string> = {
   mobile: "mx-auto w-full max-w-[375px]",
 };
 
+function SortableSectionCard({
+  section,
+  index,
+  totalCount,
+  isExpanded,
+  onToggleExpand,
+  onMove,
+  onDelete,
+  onChange,
+  onUploadError,
+}: {
+  section: LandingSection;
+  index: number;
+  totalCount: number;
+  isExpanded: boolean;
+  onToggleExpand: () => void;
+  onMove: (delta: -1 | 1) => void;
+  onDelete: () => void;
+  onChange: (updated: LandingSection) => void;
+  onUploadError: (message: string) => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: section.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`rounded-xl border border-slate-200 bg-slate-50 p-3 ${
+        isDragging ? "z-10 shadow-md ring-2 ring-indigo-500/40" : ""
+      }`}
+    >
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          aria-label={`Drag to reorder ${section.title}`}
+          className="inline-flex h-7 w-7 shrink-0 cursor-grab items-center justify-center rounded-md text-slate-400 hover:bg-slate-200 hover:text-slate-700 active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical aria-hidden="true" className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={onToggleExpand}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+        >
+          {isExpanded ? (
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" />
+          ) : (
+            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-slate-900">
+              {section.title || "Untitled Section"}
+            </p>
+            <p className="text-[10px] text-slate-500 uppercase">
+              {section.type}
+              {!section.enabled ? " · Hidden" : ""}
+            </p>
+          </div>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            disabled={index === 0}
+            onClick={() => onMove(-1)}
+            aria-label={`Move ${section.title} up`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200 disabled:opacity-30"
+          >
+            <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={index === totalCount - 1}
+            onClick={() => onMove(1)}
+            aria-label={`Move ${section.title} down`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200 disabled:opacity-30"
+          >
+            <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Remove ${section.title}`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="mt-3 space-y-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={section.enabled}
+              onChange={(e) =>
+                onChange({ ...section, enabled: e.target.checked })
+              }
+              className="h-4 w-4 accent-indigo-600"
+            />
+            Show this section on public page
+          </label>
+
+          <SectionEditorBody
+            section={section}
+            onChange={onChange}
+            onUploadError={onUploadError}
+          />
+        </div>
+      )}
+    </li>
+  );
+}
+
 export function LandingBuilderStudio({ eventId }: { eventId: string }) {
+  const dndId = useId();
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [config, setConfig] = useState<LandingPageConfig | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("theme");
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("sections");
+  const [expandedSectionId, setExpandedSectionId] = useState<string | null>(null);
+  const [showAddMenu, setShowAddMenu] = useState(false);
   const [viewport, setViewport] = useState<ViewportSize>("desktop");
   const [highlightInput, setHighlightInput] = useState("");
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -93,6 +262,7 @@ export function LandingBuilderStudio({ eventId }: { eventId: string }) {
         if (!cancelled) {
           setEvent(bundle.event);
           setConfig(bundle.config);
+          setExpandedSectionId(bundle.config.sections[0]?.id ?? null);
           setSavedSnapshot(
             JSON.stringify({
               template_id: bundle.config.template_id,
@@ -129,16 +299,18 @@ export function LandingBuilderStudio({ eventId }: { eventId: string }) {
     );
   }
 
-  if (error || !event || !config) {
+  if (error && (!event || !config)) {
     return (
       <div
         role="alert"
         className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm font-medium text-rose-800"
       >
-        {error || "Unable to load landing page configuration."}
+        {error}
       </div>
     );
   }
+
+  if (!event || !config) return null;
 
   const currentSnapshot = JSON.stringify({
     template_id: config.template_id,
@@ -151,6 +323,15 @@ export function LandingBuilderStudio({ eventId }: { eventId: string }) {
   const handleSave = async () => {
     setError(null);
     setSaveMessage(null);
+
+    const validationIssue = validateSectionsBeforeSave(config.sections);
+    if (validationIssue) {
+      setSidebarTab("sections");
+      setExpandedSectionId(validationIssue.sectionId);
+      setError(validationIssue.message);
+      return;
+    }
+
     setSaving(true);
     try {
       const updated = await saveLandingPageConfig(eventId, {
@@ -214,6 +395,45 @@ export function LandingBuilderStudio({ eventId }: { eventId: string }) {
         : prev
     );
     setHighlightInput("");
+  };
+
+  const handleAddSection = (type: SectionType) => {
+    const created = createDefaultSection(type, event);
+    setConfig((prev) =>
+      prev ? { ...prev, sections: [...prev.sections, created] } : prev
+    );
+    setExpandedSectionId(created.id);
+    setShowAddMenu(false);
+    setSaveMessage(null);
+  };
+
+  const handleMoveSection = (index: number, delta: -1 | 1) => {
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= config.sections.length) return;
+    setConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            sections: arrayMove(prev.sections, index, targetIndex),
+          }
+        : prev
+    );
+  };
+
+  const handleDragEnd = (dragEvent: DragEndEvent) => {
+    const { active, over } = dragEvent;
+    if (!over || active.id === over.id) return;
+    const oldIndex = config.sections.findIndex((s) => s.id === active.id);
+    const newIndex = config.sections.findIndex((s) => s.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    setConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            sections: arrayMove(prev.sections, oldIndex, newIndex),
+          }
+        : prev
+    );
   };
 
   const heroBannerPreview = resolveMediaUrl(
@@ -337,16 +557,15 @@ export function LandingBuilderStudio({ eventId }: { eventId: string }) {
             <button
               type="button"
               role="tab"
-              aria-selected={sidebarTab === "theme"}
-              onClick={() => setSidebarTab("theme")}
+              aria-selected={sidebarTab === "sections"}
+              onClick={() => setSidebarTab("sections")}
               className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold ${
-                sidebarTab === "theme"
+                sidebarTab === "sections"
                   ? "bg-white text-indigo-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Palette aria-hidden="true" className="h-3.5 w-3.5" />
-              Theme
+              Sections ({config.sections.length})
             </button>
             <button
               type="button"
@@ -365,17 +584,136 @@ export function LandingBuilderStudio({ eventId }: { eventId: string }) {
             <button
               type="button"
               role="tab"
-              aria-selected={sidebarTab === "sections"}
-              onClick={() => setSidebarTab("sections")}
+              aria-selected={sidebarTab === "theme"}
+              onClick={() => setSidebarTab("theme")}
               className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold ${
-                sidebarTab === "sections"
+                sidebarTab === "theme"
                   ? "bg-white text-indigo-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Sections ({config.sections.length})
+              <Palette aria-hidden="true" className="h-3.5 w-3.5" />
+              Theme
             </button>
           </div>
+
+          {sidebarTab === "sections" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-slate-600">
+                  Drag or use arrows to reorder
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAddMenu((prev) => !prev)}
+                  aria-expanded={showAddMenu}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                  Add Section
+                </button>
+              </div>
+
+              {showAddMenu && (
+                <div className="space-y-1.5 rounded-xl border border-indigo-200 bg-indigo-50/50 p-2.5">
+                  <p className="text-[11px] font-semibold text-indigo-900 uppercase">
+                    Choose a section block
+                  </p>
+                  <div className="grid gap-1.5">
+                    {SECTION_CATALOG.map((item) => {
+                      const alreadyPresent = config.sections.some(
+                        (s) => s.type === item.type
+                      );
+                      return (
+                        <button
+                          key={item.type}
+                          type="button"
+                          onClick={() => handleAddSection(item.type)}
+                          className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-indigo-400 hover:bg-indigo-50/40"
+                        >
+                          <div>
+                            <p className="text-xs font-semibold text-slate-900">
+                              {item.defaultTitle}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {item.description}
+                            </p>
+                          </div>
+                          {alreadyPresent && (
+                            <span className="ml-2 shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                              Added
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {config.sections.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+                  <p className="text-xs font-medium text-slate-700">
+                    No sections yet
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Click &ldquo;Add Section&rdquo; above to add About,
+                    Schedule, Speakers, Sponsors, Venue, FAQs, or Contact info.
+                  </p>
+                </div>
+              ) : (
+                <DndContext
+                  id={dndId}
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext
+                    items={config.sections.map((s) => s.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <ul className="max-h-[600px] space-y-2.5 overflow-y-auto pr-0.5">
+                      {config.sections.map((section, idx) => (
+                        <SortableSectionCard
+                          key={section.id}
+                          section={section}
+                          index={idx}
+                          totalCount={config.sections.length}
+                          isExpanded={expandedSectionId === section.id}
+                          onToggleExpand={() =>
+                            setExpandedSectionId((prev) =>
+                              prev === section.id ? null : section.id
+                            )
+                          }
+                          onMove={(delta) => handleMoveSection(idx, delta)}
+                          onDelete={() => {
+                            setConfig({
+                              ...config,
+                              sections: config.sections.filter(
+                                (s) => s.id !== section.id
+                              ),
+                            });
+                            if (expandedSectionId === section.id) {
+                              setExpandedSectionId(null);
+                            }
+                          }}
+                          onChange={(updated) =>
+                            setConfig({
+                              ...config,
+                              sections: config.sections.map((s) =>
+                                s.id === section.id ? updated : s
+                              ),
+                            })
+                          }
+                          onUploadError={(msg) => setError(msg)}
+                        />
+                      ))}
+                    </ul>
+                  </SortableContext>
+                </DndContext>
+              )}
+            </div>
+          )}
 
           {sidebarTab === "theme" && (
             <div className="space-y-5">
@@ -707,50 +1045,6 @@ export function LandingBuilderStudio({ eventId }: { eventId: string }) {
                   </ul>
                 )}
               </div>
-            </div>
-          )}
-
-          {sidebarTab === "sections" && (
-            <div className="space-y-3">
-              <p className="text-xs text-slate-600">
-                Toggle section visibility below. Full section content editors,
-                add/remove, and drag-and-drop reordering arrive in Chunk 05.
-              </p>
-              <ul className="space-y-2">
-                {config.sections.map((section) => (
-                  <li
-                    key={section.id}
-                    className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
-                  >
-                    <div>
-                      <p className="text-sm font-medium text-slate-900">
-                        {section.title}
-                      </p>
-                      <p className="text-[11px] text-slate-500 uppercase">
-                        {section.type}
-                      </p>
-                    </div>
-                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={section.enabled}
-                        onChange={(e) =>
-                          setConfig({
-                            ...config,
-                            sections: config.sections.map((s) =>
-                              s.id === section.id
-                                ? { ...s, enabled: e.target.checked }
-                                : s
-                            ),
-                          })
-                        }
-                        className="h-4 w-4 accent-indigo-600"
-                      />
-                      Visible
-                    </label>
-                  </li>
-                ))}
-              </ul>
             </div>
           )}
         </aside>
