@@ -16,6 +16,7 @@ import {
 import { EventForm } from "@/components/event-form";
 import { FormBuilder } from "@/components/forms/form-builder";
 import { LandingBuilderStudio } from "@/components/landing/landing-builder-studio";
+import { TicketsPublishPanel } from "@/components/tickets/tickets-publish-panel";
 import { ApiError } from "@/lib/api";
 import { fetchEventDetail, type EventDetail } from "@/lib/events";
 
@@ -126,7 +127,7 @@ export default function EventStudioPage() {
           </p>
         </div>
 
-        {event.status === "PUBLISHED" && (
+        {(event.status === "PUBLISHED" || event.status === "CLOSED") && (
           <Link
             href={`/event/${event.slug}`}
             target="_blank"
@@ -175,6 +176,11 @@ export default function EventStudioPage() {
         <LandingBuilderStudio eventId={event.id} />
       ) : activeTab === "form" ? (
         <FormBuilder eventId={event.id} />
+      ) : activeTab === "tickets" ? (
+        <TicketsPublishPanel
+          eventId={event.id}
+          onEventUpdated={(updated) => setEvent(updated)}
+        />
       ) : (
         <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <h2 className="text-lg font-semibold text-slate-900">

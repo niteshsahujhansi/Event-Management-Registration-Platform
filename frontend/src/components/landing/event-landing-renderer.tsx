@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/auth";
 import type { EventDetail } from "@/lib/events";
+import type { PublicEventInfo } from "@/lib/public-events";
 import type {
   AboutSectionData,
   ContactSectionData,
@@ -29,8 +30,10 @@ import type {
   VenueSectionData,
 } from "@/lib/landing-page";
 
+type RenderableEvent = EventDetail | PublicEventInfo;
+
 interface EventLandingRendererProps {
-  event: EventDetail;
+  event: RenderableEvent;
   config: LandingPageConfig;
   mode: "preview" | "live";
   registrationSlot?: ReactNode;
@@ -441,7 +444,7 @@ function DefaultRegistrationPlaceholder({
   mutedTextClass,
   borderClass,
 }: {
-  event: EventDetail;
+  event: RenderableEvent;
   primaryColor: string;
   cardClass: string;
   mutedTextClass: string;
