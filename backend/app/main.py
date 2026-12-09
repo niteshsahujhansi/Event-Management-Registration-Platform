@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
-from app.routers import auth, health, uploads
+from app.routers import auth, dashboard, events, health, uploads
 
 settings = get_settings()
 
@@ -32,3 +32,5 @@ app.mount("/uploads", StaticFiles(directory=str(upload_root)), name="uploads")
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(uploads.router)
+app.include_router(dashboard.router)
+app.include_router(events.router)
