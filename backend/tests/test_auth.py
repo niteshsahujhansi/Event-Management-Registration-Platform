@@ -261,3 +261,42 @@ def test_get_owned_event_enforces_tenant_isolation(isolated_env):
         with pytest.raises(HTTPException) as exc_info:
             get_owned_event(event.id, org_b, db)
         assert exc_info.value.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_cloudinary_upload_when_configured(isolated_env, monkeypatch: pytest.MonkeyPatch):
+    import cloudinary.uploader
+
+    captured_calls = []
+
+    def fake_upload(file_obj, **kwargs):
+        captured_calls.append(kwargs)
+        return {"secure_url": "https://res.cloudinary.com/demo/image/upload/v1/eventflow/events/abc.png"}
+
+    monkeypatch.setenv("CLOUDINARY_CLOUD_NAME", "demo-cloud")
+    monkeypatch.setenv("CLOUDINARY_API_KEY", "123456")
+    monkeypatch.setenv("CLOUDINARY_API_SECRET", "secret")
+    get_settings.cache_clear()
+    monkeypatch.setattr(cloudinary.uploader, "upload", fake_upload)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        await client.post(
+            "/api/auth/signup",
+            data={
+                "name": "Cloud Org",
+                "email": "cloud@example.com",
+                "phone": "9876543210",
+                "password": "Password1234",
+            },
+        )
+        res = await client.post(
+            "/api/uploads/image",
+            data={"folder": "events"},
+            files={"file": ("banner.png", VALID_PNG_BYTES, "image/png")},
+        )
+        assert res.status_code == 201
+        assert res.json()["url"] == "https://res.cloudinary.com/demo/image/upload/v1/eventflow/events/abc.png"
+        assert len(captured_calls) == 1
+        assert captured_calls[0]["folder"] == "eventflow/events"
+        assert captured_calls[0]["cloud_name"] == "demo-cloud"

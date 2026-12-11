@@ -166,6 +166,7 @@ npm run build
   - `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES`
   - `CORS_ORIGINS` — Frontend origin (e.g. `http://localhost:3000`)
   - `UPLOAD_DIR` — Local directory for uploaded logos, banners, and attachments (`uploads`)
+  - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` — Optional Cloudinary credentials for persistent cloud file storage in production
   - `FRONTEND_URL` — Used to construct confirmation links in emails
   - `EMAIL_PROVIDER` (`console` | `smtp` | `resend`), `EMAIL_FROM`, `SMTP_*`, `RESEND_API_KEY`
 - **`frontend/.env.example`**:
@@ -207,7 +208,7 @@ npm run build
 - **Automated Backend Test Suite:** `25` pytest tests covering auth, isolation, builders, capacity concurrency, CSV escaping, and admin moderation.
 
 ### Skipped / Deferred & Known Notes
-- **Cloud Object Storage (S3/Cloudinary):** Local filesystem storage (`backend/uploads/`) is used out of the box so setup requires zero third-party keys; ephemeral serverless hosts should mount persistent storage or swap `app/services/storage.py` to S3/Cloudinary.
+- **File Storage Mode:** Uses Cloudinary automatically when `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` are configured (recommended for Vercel/serverless production); otherwise falls back to local disk storage (`UPLOAD_DIR`) for zero-setup local testing.
 - **Email Delivery in Default Local Mode:** Defaults to `EMAIL_PROVIDER=console` so local testing works without SMTP/Resend secrets; configure `EMAIL_PROVIDER=smtp` or `resend` in `.env` for live inbox delivery.
 
 ---

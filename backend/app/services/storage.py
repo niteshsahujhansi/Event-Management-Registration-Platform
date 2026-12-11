@@ -1,9 +1,12 @@
+import asyncio
+import io
 import os
 import tempfile
 import uuid
 from pathlib import Path
 from typing import Literal
 
+import cloudinary.uploader
 from fastapi import HTTPException, UploadFile, status
 
 from app.core.config import get_settings
@@ -86,7 +89,34 @@ def get_upload_root() -> Path:
         return fallback
 
 
-def _persist_bytes(data: bytes, folder: UploadFolder, ext: str) -> str:
+def _upload_to_cloudinary(data: bytes, folder: UploadFolder, ext: str) -> str:
+    settings = get_settings()
+    resource_type = "raw" if ext == ".pdf" else "image"
+    public_id = uuid.uuid4().hex
+    result = cloudinary.uploader.upload(
+        io.BytesIO(data),
+        folder=f"eventflow/{folder}",
+        public_id=public_id,
+        resource_type=resource_type,
+        cloud_name=settings.cloudinary_cloud_name,
+        api_key=settings.cloudinary_api_key,
+        api_secret=settings.cloudinary_api_secret,
+        secure=True,
+    )
+    secure_url = result.get("secure_url")
+    if not isinstance(secure_url, str) or not secure_url:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="File storage service failed to return a media URL.",
+        )
+    return secure_url
+
+
+async def _persist_bytes(data: bytes, folder: UploadFolder, ext: str) -> str:
+    settings = get_settings()
+    if settings.cloudinary_enabled:
+        return await asyncio.to_thread(_upload_to_cloudinary, data, folder, ext)
+
     target_dir = get_upload_root() / folder
     target_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{uuid.uuid4().hex}{ext}"
@@ -95,12 +125,12 @@ def _persist_bytes(data: bytes, folder: UploadFolder, ext: str) -> str:
 
 
 async def save_uploaded_image(file: UploadFile, folder: UploadFolder) -> str:
-    """Validate an uploaded image (MIME, signature, size <= 5 MB) and persist it locally."""
+    """Validate an uploaded image (MIME, signature, size <= 5 MB) and persist it."""
     data, ext = await _read_validated_file(file, ALLOWED_IMAGE_TYPES, "image")
-    return _persist_bytes(data, folder, ext)
+    return await _persist_bytes(data, folder, ext)
 
 
 async def save_public_attachment(file: UploadFile) -> str:
     """Validate a public form attachment (JPEG, PNG, WebP, or PDF <= 5 MB)."""
     data, ext = await _read_validated_file(file, ALLOWED_ATTACHMENT_TYPES, "attachment")
-    return _persist_bytes(data, "attachments", ext)
+    return await _persist_bytes(data, "attachments", ext)
