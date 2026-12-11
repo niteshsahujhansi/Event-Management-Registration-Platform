@@ -4,6 +4,14 @@ A full-stack multi-tenant Event Management & Registration Platform built for the
 
 ---
 
+## Demo Walkthrough Video
+
+- **Watch Demo:** [EventFlow End-to-End Demo Walkthrough (Google Drive)](https://drive.google.com/file/d/1VGGO8XkeVlihTubW3Aa_3VkyHqquQNbK/view?usp=sharing)
+
+Walks through organization sign-up, creating an event, customizing the landing page builder, configuring the registration form & ticket tiers, publishing the event, registering as a visitor (confirmation & QR pass), and reviewing/exporting participants in the organizer dashboard.
+
+---
+
 ## 1. Tech Stack & Rationale
 
 | Layer | Choice | Why This Choice |
