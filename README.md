@@ -131,7 +131,8 @@ cp .env.example .env
 uv sync
 uv run alembic upgrade head
 uv run python -m app.seed
-uv run uvicorn app.main:app --reload --port 8000
+uv run python app/main.py
+# (or: uv run uvicorn app.main:app --reload --port 8000)
 ```
 - API Docs: `http://localhost:8000/docs`
 - Health Check: `http://localhost:8000/api/health`

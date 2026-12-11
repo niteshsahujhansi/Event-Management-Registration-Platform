@@ -56,12 +56,13 @@ def _decode_access_token(token: str, expected_type: str) -> UUID | None:
 
 def _set_auth_cookie(response: Response, cookie_name: str, token: str) -> None:
     settings = get_settings()
+    is_prod = settings.environment == "production"
     response.set_cookie(
         key=cookie_name,
         value=token,
         httponly=True,
-        samesite="lax",
-        secure=settings.environment == "production",
+        samesite="none" if is_prod else "lax",
+        secure=is_prod,
         path="/",
         max_age=settings.jwt_expire_minutes * 60,
     )
@@ -69,11 +70,12 @@ def _set_auth_cookie(response: Response, cookie_name: str, token: str) -> None:
 
 def _clear_auth_cookie(response: Response, cookie_name: str) -> None:
     settings = get_settings()
+    is_prod = settings.environment == "production"
     response.delete_cookie(
         key=cookie_name,
         httponly=True,
-        samesite="lax",
-        secure=settings.environment == "production",
+        samesite="none" if is_prod else "lax",
+        secure=is_prod,
         path="/",
     )
 

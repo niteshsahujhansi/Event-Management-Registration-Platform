@@ -1,3 +1,5 @@
+import os
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -69,9 +71,23 @@ async def _read_validated_file(
     return data, ext
 
 
-def _persist_bytes(data: bytes, folder: UploadFolder, ext: str) -> str:
+def get_upload_root() -> Path:
+    """Return a writable upload root, falling back to /tmp on read-only serverless hosts."""
     settings = get_settings()
-    target_dir = Path(settings.upload_dir) / folder
+    configured = Path(settings.upload_dir)
+    if os.environ.get("VERCEL") and not configured.is_absolute():
+        configured = Path(tempfile.gettempdir()) / settings.upload_dir
+    try:
+        configured.mkdir(parents=True, exist_ok=True)
+        return configured
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "uploads"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+def _persist_bytes(data: bytes, folder: UploadFolder, ext: str) -> str:
+    target_dir = get_upload_root() / folder
     target_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{uuid.uuid4().hex}{ext}"
     (target_dir / filename).write_bytes(data)
